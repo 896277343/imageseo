@@ -1,0 +1,22 @@
+# Sensitive local config (API keys, NAS paths)
+config.json
+
+# Local image assets & exported output
+output/
+pic/
+*.webp
+*.jpg
+*.jpeg
+*.png
+
+# Session / progress files
+sf6-organizer-session-*.json
+processed-history.json
+asset-manifest.json
+seo-table.csv
+IMAGE-KB.md
+
+# OS / IDE / Node
+node_modules/
+.DS_Store
+Thumbs.db

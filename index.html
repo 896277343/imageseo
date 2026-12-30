@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SF6 OEM/ODM 产品图片智能整理与 SEO 命名工具</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>
+      <span>SF6 OEM/ODM 产品图片智能整理工具</span>
+      <span class="badge badge-blue">Next.js + Headless WP 适配</span>
+      <span id="serverStatusBadge" class="badge badge-gray">检测运行模式...</span>
+    </h1>
+    <div class="actions-row">
+      <button id="btnSaveSession" class="btn btn-sm" title="保存当前识别进度为 JSON 文件">保存进度</button>
+      <button id="btnLoadSession" class="btn btn-sm" title="导入之前保存的识别进度 JSON">恢复进度</button>
+      <input id="inputLoadSession" type="file" accept=".json" hidden />
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- STEP 1: API & Export Settings -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title"><span class="step-num">1</span>OpenAI API 与 WebP 导出参数</h2>
+          <p class="hint">配置会自动永久保存到本地 <code>config.json</code> 和浏览器缓存，刷新或换浏览器都不会丢失。原图绝不会被修改。</p>
+        </div>
+        <div class="actions-row">
+          <span id="saveConfigStatus" class="hint" style="margin:0;"></span>
+          <button id="btnSaveConfig" class="btn btn-primary btn-sm">保存配置</button>
+          <button id="btnTestApi" class="btn btn-sm">测试 API 连通性</button>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="field">
+          <label>OpenAI API Key</label>
+          <input id="apiKey" type="password" placeholder="sk-..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label>API Base URL（官方或兼容中转站）</label>
+          <input id="apiBaseUrl" type="text" value="https://api.openai.com/v1" />
+        </div>
+        <div class="field">
+          <label>视觉模型（百炼/OpenAI/Ollama 均可）</label>
+          <input id="apiModel" type="text" value="qwen-vl-plus" list="modelPresets" />
+          <datalist id="modelPresets">
+            <option value="qwen-vl-plus"></option>
+            <option value="qwen-vl-max"></option>
+            <option value="qwen2.5-vl-7b-instruct"></option>
+            <option value="qwen2.5vl:7b"></option>
+            <option value="gpt-4o-mini"></option>
+            <option value="gpt-4o"></option>
+            <option value="gemini-2.5-flash"></option>
+          </datalist>
+        </div>
+        <div class="field">
+          <label>并发请求数（1~5，本地 Ollama 选 1）</label>
+          <input id="concurrency" type="number" min="1" max="5" value="2" />
+        </div>
+        <div class="field">
+          <label>省流打包：单次请求识别图数</label>
+          <select id="imagesPerReq">
+            <option value="1">每次 1 张（最高精度）</option>
+            <option value="3">每次 3 张（省流）</option>
+            <option value="4" selected>每次 4 张（推荐 · 省约 65% 费用）</option>
+            <option value="5">每次 5 张（更省流）</option>
+            <option value="6">每次 6 张（极致省流）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>参考图鉴清晰度</label>
+          <select id="detailMode">
+            <option value="high" selected>高清（推荐 · 工业型号更准）</option>
+            <option value="low">省流（外观差异大时可选）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>相似型号二次高清精比（强烈推荐）</label>
+          <select id="enableRefine">
+            <option value="on" selected>开启（初筛 Top-3 后高清并排精比，专治 ZR051/ZR391 混淆）</option>
+            <option value="off">关闭（仅单轮识别）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>导出 WebP 最大边长 (px)</label>
+          <input id="maxEdge" type="number" min="400" max="3840" value="1600" />
+        </div>
+        <div class="field">
+          <label>WebP 压缩质量 (0.50 ~ 0.98)</label>
+          <input id="webpQuality" type="number" min="0.5" max="0.98" step="0.01" value="0.85" />
+        </div>
+        <div class="field">
+          <label>工厂通用图 SEO 前缀</label>
+          <input id="factoryPrefix" type="text" value="sf6-equipment-oem" placeholder="如 sf6-equipment-oem" />
+        </div>
+        <div class="field">
+          <label>识别补充业务背景（可选）</label>
+          <input id="bizContext" type="text" value="SF6 gas testing & handling equipment OEM/ODM manufacturer (analyzers, leak detectors, recovery units, valves, sensors)" />
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: Reference Product Catalog -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title"><span class="step-num">2</span>导入产品主图库（约 20 款产品）</h2>
+          <p class="hint">建议主图命名格式如 <code>PGAS-32_SF6-Leak-Detector.jpg</code>，导入后也可直接修改型号和英文名称。AI 会把这些主图拼成带编号的参考图鉴去比对实拍素材。</p>
+        </div>
+        <div class="actions-row">
+          <button id="btnAddRefFiles" class="btn btn-primary">选择产品主图（可多选）</button>
+          <button id="btnAddRefFolder" class="btn">选择主图文件夹</button>
+          <button id="btnPreviewSheet" class="btn" disabled>预览 AI 参考图鉴</button>
+          <button id="btnClearRefs" class="btn btn-danger btn-sm" disabled>清空</button>
+          <input id="inputRefFiles" type="file" accept="image/*" multiple hidden />
+          <input id="inputRefFolder" type="file" accept="image/*" webkitdirectory multiple hidden />
+        </div>
+      </div>
+
+      <div id="refEmpty" class="empty-state">
+        尚未导入产品主图。请点击右上角按钮导入你的 ~20 张产品主图（支持 JPG / PNG / WebP）。
+      </div>
+      <div id="refGrid" class="ref-grid"></div>
+    </section>
+
+    <!-- STEP 3: Raw Photos & AI Batch Analysis -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title"><span class="step-num">3</span>从 NAS 扫描未整理素材并分批 AI 识别</h2>
+          <p class="hint">填好 NAS 根目录后点“扫描”，会自动穿透所有嵌套子目录并跳过已导出/已跳过的旧图，每次按批加载处理，<strong>完全不用人脑记忆进度</strong>（也会自动忽略 NAS 的 <code>@eaDir</code> / <code>#recycle</code> 系统目录）。</p>
+        </div>
+        <div class="actions-row">
+          <button id="btnStartAnalyze" class="btn btn-success" disabled>开始 AI 批量识别</button>
+          <button id="btnStopAnalyze" class="btn btn-danger" style="display:none;">暂停识别</button>
+          <button id="btnRetryFailed" class="btn btn-sm" style="display:none;">重试失败项</button>
+        </div>
+      </div>
+
+      <div class="grid-4" style="align-items:end;margin-bottom:12px;">
+        <div class="field" style="grid-column: span 2;">
+          <label>NAS / 本地素材源目录（支持多层嵌套文件夹，如 Z:\实拍素材 或 \\192.168.1.10\photos）</label>
+          <input id="rawSourceDir" type="text" placeholder="例如 Z:\SF6实拍原图 或 \\192.168.1.100\photos\raw" />
+        </div>
+        <div class="field">
+          <label>每批处理数量</label>
+          <select id="batchSize">
+            <option value="30">每次 30 张（快速试跑）</option>
+            <option value="50">每次 50 张</option>
+            <option value="100" selected>每次 100 张（推荐）</option>
+            <option value="200">每次 200 张</option>
+          </select>
+        </div>
+        <div class="actions-row">
+          <button id="btnScanNas" class="btn btn-primary">扫描 NAS 目录</button>
+          <button id="btnLoadNextBatch" class="btn btn-success" disabled>加载下一批</button>
+        </div>
+      </div>
+
+      <div id="nasScanStatus" class="reason-box" style="display:none;margin-bottom:12px;"></div>
+
+      <div class="actions-row" style="margin-bottom:6px;">
+        <span class="hint" style="margin:0;">备用手动方式：</span>
+        <button id="btnSelectRawFolder" class="btn btn-sm">手动选文件夹</button>
+        <button id="btnSelectRawFiles" class="btn btn-sm">手动选多张图</button>
+        <button id="btnClearItems" class="btn btn-sm btn-danger" style="display:none;">清空当前批次</button>
+        <input id="inputRawFolder" type="file" accept="image/*" webkitdirectory multiple hidden />
+        <input id="inputRawFiles" type="file" accept="image/*" multiple hidden />
+      </div>
+
+      <div id="progressWrap" class="progress-wrap" style="display:none;">
+        <div class="actions-row" style="justify-content: space-between;">
+          <span id="progressText">已导入 0 张素材</span>
+          <span id="progressStats" class="hint" style="margin:0;">待识别: 0 | 完成: 0 | 失败: 0</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="progressBarFill" class="progress-bar-fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: Visual Review & Export -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title"><span class="step-num">4</span>人工快速复核 & 一键导出 WebP + SEO 清单</h2>
+          <p class="hint">支持直接写入本地路径或 NAS（如 <code>Z:\sf6-assets</code> 或 <code>\\192.168.1.10\share\sf6-assets</code>），分批导出自动检测重名递增编号，绝不覆盖旧图。</p>
+        </div>
+        <div class="actions-row">
+          <button id="btnExportDir" class="btn btn-success" disabled>直接导出到本地 / NAS 文件夹</button>
+          <button id="btnExportZip" class="btn btn-primary" disabled>打包下载 ZIP</button>
+        </div>
+      </div>
+
+      <div class="field" style="margin-bottom:14px;">
+        <label>本地 / NAS 导出目标目录（支持盘符路径如 Z:\sf6-output 或网络路径 \\NAS_IP\共享目录\output，子目录自动生成）</label>
+        <input id="exportTargetDir" type="text" value="D:\geminipro\picsoft\output" placeholder="例如 Z:\sf6-assets 或 \\192.168.1.100\photos\sf6-assets" />
+      </div>
+
+      <div id="filterTabs" class="tabs">
+        <button class="tab active" data-filter="all">全部 (<span id="cntAll">0</span>)</button>
+        <button class="tab" data-filter="product">主力产品 (<span id="cntProduct">0</span>)</button>
+        <button class="tab" data-filter="other-products">外购/未建主图产品 (<span id="cntOtherProd">0</span>)</button>
+        <button class="tab" data-filter="field-service">现场服务 (<span id="cntService">0</span>)</button>
+        <button class="tab" data-filter="factory-oem">工厂/OEM实力 (<span id="cntFactory">0</span>)</button>
+        <button class="tab" data-filter="company-trust">客户来访/展会/资质 (<span id="cntTrust">0</span>)</button>
+        <button class="tab" data-filter="low">低置信度 (<span id="cntLow">0</span>)</button>
+        <button class="tab" data-filter="unmatched">未匹配 (<span id="cntUnmatched">0</span>)</button>
+        <button class="tab" data-filter="error">识别失败 (<span id="cntError">0</span>)</button>
+        <button class="tab" data-filter="skipped">已跳过 (<span id="cntSkipped">0</span>)</button>
+      </div>
+
+      <div id="reviewEmpty" class="empty-state">
+        导入素材并运行 AI 识别后，这里会展示每张图的缩略图、识别型号、场景和 SEO 命名，支持随时手动微调。
+      </div>
+      <div id="reviewList" class="review-list"></div>
+    </section>
+  </main>
+
+  <!-- Image Preview Modal -->
+  <div id="previewModal" class="modal">
+    <div class="modal-content">
+      <div class="actions-row" style="justify-content: space-between;">
+        <strong id="modalTitle">图片预览</strong>
+        <button id="btnCloseModal" class="btn btn-sm">关闭</button>
+      </div>
+      <div id="modalBody" style="display:flex;flex-direction:column;gap:12px;align-items:center;"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
